@@ -2,7 +2,7 @@
 
 A small Keep-style checklist board for a handful of people.
 
-- Sign in with Google; only addresses on an allowlist get in.
+- Sign in with Google or Yahoo; only addresses on an allowlist get in.
 - Create lists, add items, tick them off.
 - Assign a list to one or more people. A list is visible only to the people
   assigned to it; a new list is assigned to its creator.
@@ -35,8 +35,9 @@ npm test
 
 | Variable | Purpose |
 |---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client from Google Cloud Console |
-| `ALLOWED_EMAILS` | Comma-separated Google addresses that may sign in. They can be assigned before their first sign-in. Empty = nobody. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client from Google Cloud Console. Optional if Yahoo is set. |
+| `YAHOO_CLIENT_ID`, `YAHOO_CLIENT_SECRET` | Client ID (Consumer Key) and secret of a Yahoo app. Optional. |
+| `ALLOWED_EMAILS` | Comma-separated addresses that may sign in, whichever provider they use. They can be assigned before their first sign-in. Empty = nobody. |
 | `BACKUP_TOKEN` | Long random string; required by `GET /api/backup` |
 | `BASE_URL` | Optional, e.g. `https://my-backlog.fly.dev`. Derived from the request when unset. |
 | `DB_PATH` | SQLite file, `/data/backlog.db` on Fly |
@@ -62,6 +63,13 @@ The sign-in rule is `isAllowed()` in [src/access.js](src/access.js).
    While the consent screen is in *Testing* status, Google only lets listed test users
    sign in. Add them at <https://console.cloud.google.com/auth/audience> (max. 100),
    or press *Publish app* on that page so that only `ALLOWED_EMAILS` decides.
+
+   Optional, for "Sign in with Yahoo": create an app at
+   <https://developer.yahoo.com/apps/create/> with the redirect URI
+   `https://YOUR-APP.fly.dev/auth/yahoo/callback`, and under *OpenID Connect
+   Permissions* tick **Profile** and **Email**. Its Consumer Key and Consumer Secret
+   go into `YAHOO_CLIENT_ID` and `YAHOO_CLIENT_SECRET`. The sign-in page shows a
+   button for each provider that has both values set.
 
 3. Set the secrets:
 
@@ -113,7 +121,9 @@ Server (`src/`):
 - `server.js` – wires repositories, services and routes; maps errors to responses
 - `http/` – router, route modules (API, sign-in, backup), response helpers, static files
 - `board.js` – what a user can do with lists and items, and the access rule
-- `auth.js` – Google OAuth flow and sessions
+- `auth.js` – sessions and the allowlist check
+- `oauth.js` – the sign-in round trip to a provider and back
+- `providers/` – one OpenID Connect client, configured for Google and for Yahoo
 - `access.js` – who may sign in
 - `validation.js`, `errors.js` – input checks and the errors they raise
 - `item-changes.js` – works out which fields of an item an edit changes

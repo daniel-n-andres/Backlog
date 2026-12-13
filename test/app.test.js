@@ -9,28 +9,51 @@ import { openDb } from '../src/db/schema.js';
 import { createApp } from '../src/server.js';
 
 const CLIENT_ID = 'client-123';
+const YAHOO_CLIENT_ID = 'yahoo-456';
 const config = {
   baseUrl: '',
-  googleClientId: CLIENT_ID,
-  googleClientSecret: 'secret',
+  providers: {
+    google: { clientId: CLIENT_ID, clientSecret: 'secret' },
+    yahoo: { clientId: YAHOO_CLIENT_ID, clientSecret: 'secret' },
+  },
   allowedEmails: ['anna@example.com', 'ben@example.com'],
   backupToken: 'backup-secret',
   devLogin: true,
 };
 
-let googleClaims;
-const fakeGoogle = async () => ({
-  ok: true,
-  json: async () => ({
-    id_token: `h.${Buffer.from(JSON.stringify(googleClaims)).toString('base64url')}.s`,
-  }),
-});
+// Stands in for the providers' servers: the token endpoint answers with
+// `idTokenClaims`, the userinfo endpoint with `userinfo`.
+let idTokenClaims;
+let userinfo;
+const providerCalls = [];
+const fakeProvider = async (url) => {
+  providerCalls.push(String(url));
+  if (String(url).endsWith('/userinfo')) return { ok: true, json: async () => userinfo };
+  return {
+    ok: true,
+    json: async () => ({
+      access_token: 'access',
+      id_token: `h.${Buffer.from(JSON.stringify(idTokenClaims)).toString('base64url')}.s`,
+    }),
+  };
+};
+
+/** Starts a sign-in and returns what is needed to finish it. */
+async function startSignIn(loginPath, callbackPath) {
+  const start = await fetch(base + loginPath, { redirect: 'manual' });
+  const authorization = new URL(start.headers.get('location'));
+  const stateCookie = start.headers.getSetCookie()[0].split(';')[0];
+  const state = authorization.searchParams.get('state');
+  const callback = (query = `code=abc&state=${state}`) =>
+    fetch(`${base}${callbackPath}?${query}`, { headers: { cookie: stateCookie }, redirect: 'manual' });
+  return { authorization, nonce: authorization.searchParams.get('nonce'), callback };
+}
 
 let server;
 let base;
 
 before(async () => {
-  server = createApp(openDb(':memory:'), config, fakeGoogle);
+  server = createApp(openDb(':memory:'), config, fakeProvider);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -259,31 +282,69 @@ test('a person removed from the allowlist loses their session', async () => {
   assert.equal((await client(cookie)('GET', '/api/me')).status, 401);
 });
 
+test('the sign-in page is told which providers are configured', async () => {
+  const providers = await (await fetch(`${base}/auth/providers`)).json();
+  assert.deepEqual(providers, [
+    { id: 'google', label: 'Google', loginPath: '/auth/login' },
+    { id: 'yahoo', label: 'Yahoo', loginPath: '/auth/yahoo/login' },
+  ]);
+});
+
 test('Google callback signs in a verified, allowlisted account', async () => {
-  const start = await fetch(`${base}/auth/login`, { redirect: 'manual' });
-  const google = new URL(start.headers.get('location'));
-  assert.equal(google.origin, 'https://accounts.google.com');
-  assert.equal(google.searchParams.get('redirect_uri'), `${base}/auth/callback`);
-  const state = google.searchParams.get('state');
-  const stateCookie = start.headers.getSetCookie()[0].split(';')[0];
-  const callback = (s = state) =>
-    fetch(`${base}/auth/callback?code=abc&state=${s}`, { headers: { cookie: stateCookie }, redirect: 'manual' });
+  const { authorization, nonce, callback } = await startSignIn('/auth/login', '/auth/callback');
+  assert.equal(authorization.origin, 'https://accounts.google.com');
+  assert.equal(authorization.searchParams.get('redirect_uri'), `${base}/auth/callback`);
+  assert.equal(authorization.searchParams.get('client_id'), CLIENT_ID);
 
-  const good = { aud: CLIENT_ID, iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 60, email: 'Anna@Example.com', email_verified: true, name: 'Anna' };
+  const good = { aud: CLIENT_ID, iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 60, nonce, email: 'Anna@Example.com', email_verified: true, name: 'Anna' };
 
-  googleClaims = good;
+  idTokenClaims = good;
   const res = await callback();
   assert.equal(res.headers.get('location'), '/');
   const me = (await client(sessionCookie(res))('GET', '/api/me')).body;
   assert.equal(me.user.name, 'Anna');
   assert.match(res.headers.getSetCookie().find((c) => c.startsWith('sid=')), /Max-Age=31536000/);
 
-  for (const bad of [{ aud: 'other' }, { email_verified: false }, { email: 'eve@example.com' }, { exp: 1 }]) {
-    googleClaims = { ...good, ...bad };
+  const rejected = [{ aud: 'other' }, { iss: 'https://api.login.yahoo.com' }, { email_verified: false }, { email: 'eve@example.com' }, { exp: 1 }, { nonce: 'replayed' }];
+  for (const bad of rejected) {
+    idTokenClaims = { ...good, ...bad };
     assert.match((await callback()).headers.get('location'), /error=/, JSON.stringify(bad));
   }
-  googleClaims = good;
-  assert.match((await callback('wrong-state')).headers.get('location'), /error=/);
+  idTokenClaims = good;
+  assert.match((await callback('code=abc&state=wrong')).headers.get('location'), /error=/);
+  assert.match((await callback('error=access_denied')).headers.get('location'), /error=Sign-in%20was%20cancelled/);
+});
+
+test('Yahoo callback signs in a verified, allowlisted account', async () => {
+  const { authorization, nonce, callback } = await startSignIn('/auth/yahoo/login', '/auth/yahoo/callback');
+  assert.equal(authorization.origin + authorization.pathname, 'https://api.login.yahoo.com/oauth2/request_auth');
+  assert.equal(authorization.searchParams.get('redirect_uri'), `${base}/auth/yahoo/callback`);
+  assert.equal(authorization.searchParams.get('client_id'), YAHOO_CLIENT_ID);
+  assert.equal(authorization.searchParams.get('scope'), 'openid email profile');
+  assert.ok(nonce);
+
+  const good = { aud: YAHOO_CLIENT_ID, iss: 'https://api.login.yahoo.com', exp: Date.now() / 1000 + 60, nonce, sub: 'Y1', email: 'ben@example.com', email_verified: true, name: 'Ben' };
+
+  idTokenClaims = good;
+  providerCalls.length = 0;
+  const res = await callback();
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal((await client(sessionCookie(res))('GET', '/api/me')).body.user.email, 'ben@example.com');
+  assert.deepEqual(providerCalls, ['https://api.login.yahoo.com/oauth2/get_token']);
+
+  // No email in the ID token: it is read from the userinfo endpoint instead.
+  idTokenClaims = { ...good, email: undefined, email_verified: undefined };
+  userinfo = { sub: 'Y1', email: 'ben@example.com', email_verified: true };
+  assert.equal((await callback()).headers.get('location'), '/');
+  userinfo = { sub: 'someone-else', email: 'ben@example.com', email_verified: true };
+  assert.match((await callback()).headers.get('location'), /error=/, 'userinfo for another person');
+  userinfo = { sub: 'Y1', email: 'ben@example.com', email_verified: false };
+  assert.match((await callback()).headers.get('location'), /error=/, 'unverified email');
+
+  for (const bad of [{ aud: CLIENT_ID }, { iss: 'https://accounts.google.com' }, { nonce: 'replayed' }, { email: 'eve@example.com' }]) {
+    idTokenClaims = { ...good, ...bad };
+    assert.match((await callback()).headers.get('location'), /error=/, JSON.stringify(bad));
+  }
 });
 
 test('backup needs the token and returns a readable SQLite file', async () => {

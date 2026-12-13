@@ -9,6 +9,7 @@ import { UserRepository } from './db/users.js';
 import { registerApiRoutes } from './http/api-routes.js';
 import { registerAuthRoutes } from './http/auth-routes.js';
 import { registerBackupRoute } from './http/backup-route.js';
+import { configuredProviders } from './providers/index.js';
 import { HttpError, assertSameOrigin, redirect, sendJson } from './http/respond.js';
 import { Router } from './http/router.js';
 import { sendPublicFile } from './http/static.js';
@@ -28,7 +29,7 @@ const STATUS_BY_ERROR = [
  */
 export function createApp(db, config, fetchImpl = fetch) {
   const users = new UserRepository(db);
-  const auth = new Auth(users, new SessionRepository(db), config, fetchImpl);
+  const auth = new Auth(users, new SessionRepository(db), config.allowedEmails);
   const board = new Board(new NoteRepository(db), users);
 
   // Allowed people can be assigned before their first sign-in.
@@ -39,7 +40,7 @@ export function createApp(db, config, fetchImpl = fetch) {
   router.add('GET', '/', ({ res, user }) => sendPublicFile(res, user ? 'index.html' : 'login.html'), {
     public: true,
   });
-  registerAuthRoutes(router, auth, config);
+  registerAuthRoutes(router, auth, configuredProviders(config.providers), config, fetchImpl);
   registerBackupRoute(router, (path) => snapshotTo(db, path), config.backupToken);
   registerApiRoutes(router, board);
 

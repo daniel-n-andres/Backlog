@@ -12,9 +12,20 @@
     <img src="/favicon.svg" alt="" width="56" height="56">
     <h1>Backlog</h1>
     <p id="error" class="error" hidden></p>
-    <a class="button primary" href="/auth/login">Sign in with Google</a>
+    <nav id="providers" class="providers" aria-label="Sign in"></nav>
   </main>
-  <script>
+  <script type="module">
+    const providers = await fetch('/auth/providers').then((response) => response.json());
+    document.getElementById('providers').replaceChildren(
+      ...providers.map(({ label, loginPath }) => {
+        const link = document.createElement('a');
+        link.className = 'button primary';
+        link.href = loginPath;
+        link.textContent = `Sign in with ${label}`;
+        return link;
+      })
+    );
+
     const message = new URLSearchParams(location.search).get('error');
     if (message) {
       const el = document.getElementById('error');

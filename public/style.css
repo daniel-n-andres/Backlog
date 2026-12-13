@@ -132,6 +132,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 
 body.login { display: grid; place-items: center; min-height: 100vh; }
 .login-box { text-align: center; padding: 40px 48px; border: 1px solid var(--line); border-radius: 12px; }
+.providers { display: flex; flex-direction: column; gap: 10px; }
 .login-box h1 { font-weight: 400; margin: 12px 0 24px; }
 .error { color: #d93025; max-width: 280px; margin: 0 auto 20px; }
 
