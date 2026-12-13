@@ -53,7 +53,14 @@ export class Auth {
   currentUser(req) {
     const token = sessionToken(req);
     if (!token) return null;
-    return this.sessions.findUser(sha256(token), Date.now());
+    const user = this.sessions.findUser(sha256(token), Date.now());
+    if (!user) return null;
+    // Someone taken off the allowlist loses access at once, not when the cookie expires.
+    if (!isAllowed(user.email, this.config.allowedEmails)) {
+      this.sessions.delete(sha256(token));
+      return null;
+    }
+    return user;
   }
 
   /** Step 1: send the browser to Google. */

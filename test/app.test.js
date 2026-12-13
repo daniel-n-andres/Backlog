@@ -245,6 +245,20 @@ test('sign-out ends the session', async () => {
   assert.equal((await client(cookie)('GET', '/api/me')).status, 401);
 });
 
+test('a person removed from the allowlist loses their session', async () => {
+  const cookie = await login('ben@example.com');
+  assert.equal((await client(cookie)('GET', '/api/me')).status, 200);
+  const everyone = [...config.allowedEmails];
+  config.allowedEmails.splice(config.allowedEmails.indexOf('ben@example.com'), 1);
+  try {
+    assert.equal((await client(cookie)('GET', '/api/me')).status, 401);
+  } finally {
+    config.allowedEmails.splice(0, config.allowedEmails.length, ...everyone);
+  }
+  // Back on the list, the old cookie stays dead: the session was deleted.
+  assert.equal((await client(cookie)('GET', '/api/me')).status, 401);
+});
+
 test('Google callback signs in a verified, allowlisted account', async () => {
   const start = await fetch(`${base}/auth/login`, { redirect: 'manual' });
   const google = new URL(start.headers.get('location'));
