@@ -131,3 +131,7 @@ Other:
 
 - `test/` – end-to-end tests against an in-memory database (`npm test`)
 - `sync/` – backup script and launchd installer
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
