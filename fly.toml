@@ -1,0 +1,29 @@
+# No app name here: it is chosen at `fly launch` and passed to later commands
+# with `-a <your-app>`, so this file carries nothing specific to one deployment.
+primary_region = "fra"
+
+[env]
+  PORT = "8080"
+  DB_PATH = "/data/backlog.db"
+
+[mounts]
+  source = "backlog_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -1,0 +1,10 @@
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+backup/
+sync/sync.env
+.DS_Store
+.remember/
+secrets/
+.claude/

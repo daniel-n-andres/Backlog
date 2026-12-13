@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backlog</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="/favicon.svg" alt="" width="28" height="28"><span>Backlog</span></div>
+    <button type="button" id="only-mine" class="button toggle" aria-pressed="false">Only assigned to me</button>
+    <div class="account">
+      <span id="me"></span>
+      <form method="post" action="/auth/logout"><button type="submit" class="button">Sign out</button></form>
+    </div>
+  </header>
+
+  <main>
+    <form id="composer" class="composer">
+      <input name="title" placeholder="New list…" autocomplete="off" maxlength="200" aria-label="New list title">
+    </form>
+    <section id="board" class="board"></section>
+    <p id="empty" class="empty" hidden>No lists assigned to you. Type a title above and press Enter.</p>
+  </main>
+
+  <dialog id="item-dialog">
+    <form id="item-form" method="dialog">
+      <label>Title
+        <input name="title" maxlength="2000" autocomplete="off" required>
+      </label>
+      <label>Details
+        <textarea name="details" rows="6" maxlength="10000" placeholder="Notes, links, context…"></textarea>
+      </label>
+      <label>Assignee
+        <select name="assignee"></select>
+      </label>
+      <dl id="item-stamps" class="stamps"></dl>
+      <div class="dialog-actions">
+        <button type="button" id="item-delete" class="button danger">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="item-cancel" class="button">Cancel</button>
+        <button type="submit" class="button primary">Save</button>
+      </div>
+      <section class="history">
+        <h2>History</h2>
+        <ol id="item-history"></ol>
+      </section>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
